@@ -28,9 +28,18 @@ test('dashboard server serves /, /health, and /api/state in --demo mode', async 
     // Stranger comment (#1014) must be ignored by trusted-author filter
     assert.equal(api.state.events.some((e) => e.login === 'random-stranger'), false);
 
-    // Path traversal blocked
+    // Path traversal blocked & malformed `GET //` returns 400 without crashing server
     const trav = await fetch(`${base}/../package.json`);
     assert.ok(trav.status === 403 || trav.status === 404);
+
+    const badSlash = await fetch(`${base}//`);
+    assert.equal(badSlash.status, 400);
+    assert.equal(badSlash.headers.get('x-content-type-options'), 'nosniff');
+    assert.ok(badSlash.headers.get('content-security-policy'));
+
+    // Server remains healthy after malformed request
+    const healthAfter = await fetch(`${base}/health`).then((r) => r.json());
+    assert.equal(healthAfter.ok, true);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

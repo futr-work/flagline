@@ -10,6 +10,7 @@ import {
   loadConfig,
   readLocalJson,
   resolveLogin,
+  resolvePostAs,
 } from '../lib/common.js';
 import { buildState } from '../lib/state.js';
 
@@ -22,8 +23,9 @@ try {
   const login = resolveLogin(root, { allowNetwork: false });
   if (!identity || !login) process.exit(0);
 
+  const as = resolvePostAs(root);
   const comments = fetchIssueComments(root, cfg, { timeout: 6000 });
-  const fresh = getUnreadComments(root, cfg, comments, { login, advance: true });
+  const fresh = getUnreadComments(root, cfg, comments, { login, as, advance: true });
   const state = buildState(comments, {
     timers: cfg.timers,
     governance: cfg.governance,

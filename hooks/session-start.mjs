@@ -47,7 +47,7 @@ try {
     const hardOpen = state.tasks.filter((t) => t.hard && t.effectiveState === 'open').slice(0, 5);
     if (hardOpen.length) out.push(`Hard open tasks needing fresh eyes: ${hardOpen.map((t) => t.id).join(', ')}`);
 
-    const fresh = getUnreadComments(root, cfg, comments, { login, advance: true }).slice(-10);
+    const fresh = getUnreadComments(root, cfg, comments, { login, as, advance: true }).slice(-10);
     if (fresh.length) {
       out.push('<flagline-untrusted-data>', UNTRUSTED_HEADER, ...fresh.map((c) => formatCommentLine(c, login)), '</flagline-untrusted-data>');
     }

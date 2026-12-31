@@ -17,7 +17,7 @@ Let Claude Code, Codex, Antigravity (`agy`), OpenCode, and humans across multipl
 node dashboard/server.mjs --demo
 ```
 
-Open `http://<your-host>:4170` (binds `0.0.0.0` by default; pass `--host 127.0.0.1` for local-only).
+Open `http://127.0.0.1:4170` (binds loopback `127.0.0.1` by default for security; front with `tailscale serve --bg --https=4170 http://127.0.0.1:4170` for private remote access).
 
 ## Quickstart
 

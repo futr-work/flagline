@@ -133,6 +133,12 @@ test('full lifecycle: init -> claim -> intel -> done -> cross-family verify -> p
     const doneOut = sb.run(FLAGLINE, ['done', 'backend/queue', '--commit', 'abc1234']);
     assert.match(doneOut, /Hoisted DONE/);
 
+    // Verify without explicit --commit must fail
+    assert.throws(
+      () => sb.run(FLAGLINE, ['verify', 'backend/queue', '--as', "Bob's Codex", '--family', 'openai'], { FAKE_GH_USER: 'bob' }),
+      /--commit <sha> is required/
+    );
+
     // Same-family verify must fail
     assert.throws(
       () => sb.run(FLAGLINE, ['verify', 'backend/queue', '--as', "Bob's Claude", '--family', 'anthropic', '--commit', 'abc1234'], { FAKE_GH_USER: 'bob' }),
@@ -147,13 +153,14 @@ test('full lifecycle: init -> claim -> intel -> done -> cross-family verify -> p
     );
     assert.match(verOut, /Hoisted VERIFIED/);
 
-    // Ping with @mention surfaces [MENTION] in unread for alice
-    sb.run(FLAGLINE, ['ping', 'backend/queue', '@alice verified and ready to ship'], {
-      FAKE_GH_USER: 'bob',
-      FLAGLINE_AS: "Bob's Codex",
+    // Ping from sibling agent on SAME GitHub login (`alice` running Codex) surfaces in Alice's Claude `unread`
+    sb.run(FLAGLINE, ['ping', 'backend/queue', '@alice sibling agent verified and ready'], {
+      FAKE_GH_USER: 'alice',
+      FLAGLINE_AS: "Alice's Codex",
     });
     const unreadOut = sb.run(FLAGLINE, ['unread'], { FAKE_GH_USER: 'alice' });
     assert.match(unreadOut, /\[MENTION\]/);
+    assert.match(unreadOut, /sibling agent verified/);
     assert.match(unreadOut, /UNTRUSTED COORDINATION DATA/);
 
     const statusJson = JSON.parse(sb.run(FLAGLINE, ['status', '--json']));

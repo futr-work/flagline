@@ -66,17 +66,25 @@ test('HARD escalation triggers after 2 releases or 60 total minutes', () => {
   assert.equal(t.effectiveState, 'open');
 });
 
-test('VERIFIED enforces cross-family verification and exact commit match', () => {
+test('VERIFIED enforces cross-family, verdict:ACCEPT, alias normalization, and exact commit match', () => {
   const state = buildState(
     [
       comment(1, 'alice', 0, "[Alice's Claude] backend/auth | CLAIMED | family:anthropic"),
       comment(2, 'alice', 15, "[Alice's Claude] backend/auth | DONE | https://example.com/20261230T1815-alice.md | family:anthropic | commit:111aaaa"),
-      // Same-family attempt must be rejected
-      comment(3, 'bob', 18, "[Bob's Claude] backend/auth | VERIFIED | family:anthropic | commit:111aaaa"),
+      // Aliased same-family attempt (`family:claude` -> anthropic) must be rejected
+      comment(3, 'bob', 17, "[Bob's Claude] backend/auth | VERIFIED | family:claude | verdict:ACCEPT | commit:111aaaa"),
+      // Spoofed family conflict (`[Bob's Claude]` claiming `family:openai`) must be rejected
+      comment(4, 'bob', 18, "[Bob's Claude] backend/auth | VERIFIED | family:openai | verdict:ACCEPT | commit:111aaaa"),
+      // verdict:REJECT must be rejected
+      comment(5, 'bob', 19, "[Bob's Codex] backend/auth | VERIFIED | family:openai | verdict:REJECT | commit:111aaaa"),
+      // Missing commit must be rejected
+      comment(6, 'bob', 20, "[Bob's Codex] backend/auth | VERIFIED | family:openai | verdict:ACCEPT"),
       // Wrong commit attempt must be rejected
-      comment(4, 'bob', 20, "[Bob's Codex] backend/auth | VERIFIED | family:openai | commit:999ffff"),
-      // Independent family + exact commit succeeds
-      comment(5, 'bob', 22, "[Bob's Codex] backend/auth | VERIFIED | family:openai | commit:111aaaa"),
+      comment(7, 'bob', 21, "[Bob's Codex] backend/auth | VERIFIED | family:openai | verdict:ACCEPT | commit:999ffff"),
+      // Unknown family must be rejected
+      comment(8, 'bob', 22, "[Bob's Bot] backend/auth | VERIFIED | verdict:ACCEPT | commit:111aaaa"),
+      // Independent family + verdict:ACCEPT + exact commit + done comment ID succeeds
+      comment(9, 'bob', 23, "[Bob's Codex] backend/auth | VERIFIED | family:openai | verdict:ACCEPT | commit:111aaaa | done:2"),
     ],
     { now: BASE + 25 * 60000 }
   );
@@ -85,6 +93,23 @@ test('VERIFIED enforces cross-family verification and exact commit match', () =>
   assert.equal(t.verifiedBy, 'bob');
   assert.equal(t.verifiedFamily, 'openai');
   assert.equal(t.verifiedCommit, '111aaaa');
+  assert.equal(state.summary.rejectedEvents, 6);
+});
+
+test('identical-label second CLAIMED and sibling-agent DONE are rejected', () => {
+  const state = buildState(
+    [
+      comment(10, 'alice', 0, "[Alice's Claude] ops/lock | CLAIMED | family:anthropic"),
+      // Duplicate CLAIMED with same label must be rejected (use CONTINUING to renew)
+      comment(11, 'alice', 2, "[Alice's Claude] ops/lock | CLAIMED | family:anthropic"),
+      // Sibling agent under same GitHub login cannot DONE another agent's active claim
+      comment(12, 'alice', 3, "[Alice's Codex] ops/lock | DONE | family:openai | commit:abc1234"),
+    ],
+    { now: BASE + 5 * 60000 }
+  );
+  const t = state.tasks[0];
+  assert.equal(t.state, 'claimed');
+  assert.equal(t.claimCommentId, 10);
   assert.equal(state.summary.rejectedEvents, 2);
 });
 

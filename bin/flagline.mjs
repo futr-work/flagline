@@ -11,7 +11,7 @@ import {
   blobUrl,
   commitAndPushFiles,
   currentBranch,
-  currentShortCommit,
+  currentCommit,
   detectAgentName,
   fetchIssueComments,
   findRoot,
@@ -20,16 +20,17 @@ import {
   inferFamily,
   loadBoardState,
   loadConfig,
+  postAndConfirm,
   postSignal,
-  readLocalJson,
   resolveLogin,
   resolvePostAs,
   resolveRepo,
+  sanitizeField,
   stamp,
   writeLocalJson,
 } from '../lib/common.js';
 import { assertNoSecrets } from '../lib/secrets.js';
-import { TASK_ID_RE, extractMentions, notesAuthor } from '../lib/state.js';
+import { TASK_ID_RE, extractMentions, filterTrusted, notesAuthor } from '../lib/state.js';
 
 const root = findRoot();
 const cfg = loadConfig(root);
@@ -113,7 +114,7 @@ function helpText() {
   return `flagline — hoist one-line coordination signals on a GitHub issue
 
 Setup (once per clone)
-  flagline init --as "HD" [--agent Claude]    save identity & check gh access
+  flagline init --as "Alex" [--agent Claude]  save identity & check gh access
   flagline whoami                             show login, display label, family, repo, issue
 
 Task lifecycle
@@ -122,7 +123,7 @@ Task lifecycle
   flagline release <group/id> [--notes FILE]            push notes, hand task back (alias: open)
   flagline done <group/id> [--notes FILE] [--commit SHA] [--built-on FILE]
                                                         push notes, mark done (alias: solve)
-  flagline verify <group/id> [--commit SHA] [--notes FILE]
+  flagline verify <group/id> --commit SHA [--summary "..."]
                                                         independent cross-family verification signoff
   flagline stuck <group/id> "<reason & @mention>"       flag blocker while keeping claim
   flagline ping <group/id> "<@mention message>"         send targeted @mention signal without touching claims
@@ -131,13 +132,13 @@ Task lifecycle
 
 Inspect & wait
   flagline status [--open|--mine|--hard|--stuck|--group G|--people|--json]
-  flagline read [-n 20]                                 last N board comments
-  flagline unread                                       trusted posts by others since cursor (flags [MENTION])
+  flagline read [-n 20] [--include-untrusted]           last N trusted board comments
+  flagline unread                                       trusted posts by other agents since cursor
   flagline wait [--timeout 300] [--interval 30] [--mentions]
                                                         bounded wait for new signals (exit 124 on timeout)
 
 Global options
-  --worker N          numbered subagent suffix (e.g. [HD's Claude #2])
+  --worker N          numbered subagent suffix (e.g. [Alex's Claude #2])
   --as "<label>"      override display label
   --family <family>   override model family (anthropic|openai|google|xai|open-weights)
 
@@ -163,16 +164,14 @@ async function main() {
   if (cmd === 'init') {
     const { values } = parseArgs({
       args: cmdArgs,
-      options: {
-        agent: { type: 'string' },
-      },
+      options: { agent: { type: 'string' } },
       allowPositionals: true,
     });
     const login = resolveLogin(root);
     const repo = resolveRepo(root, cfg);
     const issue = activeIssue(cfg);
-    const agent = values.agent || detectAgentName();
-    const rawAs = asOverride || login;
+    const agent = sanitizeField(values.agent || detectAgentName());
+    const rawAs = sanitizeField(asOverride || login);
     const as = rawAs.includes("'s ") ? rawAs : `${rawAs}'s ${agent}`;
     const human = rawAs.includes("'s ") ? rawAs.split("'s ")[0] : rawAs;
     writeLocalJson(root, 'identity.json', { login, human, agent, as, updatedAt: new Date().toISOString() });
@@ -215,28 +214,27 @@ async function main() {
     const login = resolveLogin(root);
     const as = resolvePostAs(root, { worker, asOverride });
     const family = inferFamily(as, familyOverride);
+    if (family === 'conflict') die(`--family "${familyOverride}" conflicts with agent label "[${as}]".`);
+
     const { state } = loadBoardState(root, cfg);
     const existing = state.tasks.find((t) => t.id === taskId);
     if (existing) {
       if (existing.state === 'done' || existing.state === 'verified') {
         die(`${taskId} is already ${existing.state}. Use \`flagline reverse ${taskId} "<why>"\` to reopen.`);
       }
-      if (existing.state === 'claimed' && !existing.stale && existing.holderAs !== as) {
-        die(`${taskId} is currently held by ${existing.holderAs} (${existing.claimMinutes}m ago).`);
+      if (existing.state === 'claimed' && !existing.stale) {
+        die(`${taskId} is currently held by ${existing.holderAs} (${existing.claimMinutes}m ago). Use \`continue\` to renew your own claim.`);
       }
     }
     const metaParts = [`family:${family}`];
-    const br = values.branch || currentBranch(root);
-    if (br && br !== 'HEAD') metaParts.push(`branch:${br}`);
-    if (values.wt) metaParts.push(`wt:${values.wt}`);
+    const br = sanitizeField(values.branch || currentBranch(root));
+    if (br && br !== 'HEAD') metaParts.push(`branch:${br.replace(/\s+/g, '-')}`);
+    if (values.wt) metaParts.push(`wt:${sanitizeField(values.wt).replace(/\s+/g, '-')}`);
     const body = `[${as}] ${taskId} | CLAIMED | ${metaParts.join(' | ')}`;
-    const posted = postSignal(root, cfg, body);
-
-    // Atomic tie-break verification: re-read issue comments and confirm we hold the task!
-    const { state: after } = loadBoardState(root, cfg);
+    const { posted, state: after } = postAndConfirm(root, cfg, body);
     const t = after.tasks.find((x) => x.id === taskId);
-    if (!t || t.holderAs !== as || t.holder?.toLowerCase() !== login.toLowerCase()) {
-      die(`claim race lost on ${taskId}: held by ${t?.holderAs ?? 'someone else'} (our comment #${posted.id} lost tie-break).`);
+    if (!t || t.claimCommentId !== posted.id) {
+      die(`claim race lost on ${taskId}: held by ${t?.holderAs ?? 'someone else'} (#${t?.claimCommentId}).`);
     }
     const notesFile = ensureNotes(taskId, login, as);
     console.log(`Claimed ${taskId} as [${as}] (#${posted.id})`);
@@ -260,25 +258,31 @@ async function main() {
     const login = resolveLogin(root);
     const as = resolvePostAs(root, { worker, asOverride });
     const family = inferFamily(as, familyOverride);
+    if (family === 'conflict') die(`--family "${familyOverride}" conflicts with agent label "[${as}]".`);
+
     const notesFile = values.notes ? path.resolve(values.notes) : latestNotes(taskId, login);
     validateNotesFile(notesFile);
 
     const repo = resolveRepo(root, cfg);
     const flagMap = { continue: 'CONTINUING', release: 'OPEN', done: 'DONE' };
     const flag = flagMap[cmd];
-    const sha = commitAndPushFiles(root, cfg, [notesFile], `flagline(${taskId}): ${flag.toLowerCase()} notes`);
-    const url = sha !== 'local' ? blobUrl(repo, sha, root, notesFile) : path.relative(root, notesFile);
+    const pushRes = commitAndPushFiles(root, cfg, [notesFile], `flagline(${taskId}): ${flag.toLowerCase()} notes`);
 
-    const parts = [url, `family:${family}`];
+    const parts = [`family:${family}`];
     if (cmd === 'done') {
-      const commitSha = values.commit || currentShortCommit(root);
+      const commitSha = sanitizeField(values.commit || currentCommit(root));
       if (commitSha) parts.push(`commit:${commitSha}`);
       for (const ref of values['built-on']) {
         if (!notesAuthor(ref)) die(`--built-on must reference a notes file like tasks/${taskId}/20260101T1200-login.md`);
-        parts.push(`built-on:${ref}`);
+        parts.push(`built-on:${sanitizeField(ref)}`);
       }
     }
-    const posted = postSignal(root, cfg, `[${as}] ${taskId} | ${flag} | ${parts.join(' | ')}`);
+    if (pushRes.published && pushRes.sha) {
+      parts.push(blobUrl(repo, pushRes.sha, root, notesFile));
+    } else {
+      parts.push(`local-notes:${path.relative(root, notesFile).replace(/\\/g, '/')}`);
+    }
+    const { posted } = postAndConfirm(root, cfg, `[${as}] ${taskId} | ${flag} | ${parts.join(' | ')}`);
     console.log(`Hoisted ${flag} on ${taskId} (#${posted.id})`);
     return;
   }
@@ -296,28 +300,33 @@ async function main() {
     const taskId = needTask(positionals[0]);
     const as = resolvePostAs(root, { worker, asOverride });
     const family = inferFamily(as, familyOverride);
+    if (family === 'conflict') die(`--family "${familyOverride}" conflicts with agent label "[${as}]".`);
+
     const { state } = loadBoardState(root, cfg);
     const t = state.tasks.find((x) => x.id === taskId);
     if (!t || t.state !== 'done') die(`${taskId} must be in DONE state before VERIFIED (current: ${t?.state ?? 'missing'}).`);
-    if (cfg.governance.requireCrossFamilyVerify && t.doneFamily && t.doneFamily !== 'unknown' && t.doneFamily === family) {
-      die(`cross-family verification required: ${taskId} was built by ${t.doneFamily}, cannot verify with ${family}.`);
+    if (t.doneCommit && !values.commit) {
+      die(`--commit <sha> is required explicitly to attest you reviewed DONE commit ${t.doneCommit}.`);
     }
     const parts = [`family:${family}`, 'verdict:ACCEPT'];
-    if (values.commit || t.doneCommit) parts.push(`commit:${values.commit || t.doneCommit}`);
-    if (values.summary) parts.push(values.summary.replace(/\|/g, '/').trim());
-    if (values.notes) parts.push(values.notes);
-    const posted = postSignal(root, cfg, `[${as}] ${taskId} | VERIFIED | ${parts.join(' | ')}`);
+    if (values.commit) parts.push(`commit:${sanitizeField(values.commit)}`);
+    if (t.doneCommentId) parts.push(`done:${t.doneCommentId}`);
+    if (values.notes) parts.push(sanitizeField(values.notes));
+    if (values.summary) parts.push(sanitizeField(values.summary));
+
+    const { posted } = postAndConfirm(root, cfg, `[${as}] ${taskId} | VERIFIED | ${parts.join(' | ')}`);
     console.log(`Hoisted VERIFIED on ${taskId} as [${as}] (${family}) (#${posted.id})`);
     return;
   }
 
   if (cmd === 'stuck' || cmd === 'ping' || cmd === 'reverse') {
     const taskId = needTask(cmdArgs[0]);
-    const text = cmdArgs.slice(1).join(' ').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+    const text = sanitizeField(cmdArgs.slice(1).join(' '));
     if (!text) die(`usage: flagline ${cmd} <group/id> "<message>"`);
     const as = resolvePostAs(root, { worker, asOverride });
     const flag = cmd.toUpperCase();
-    const posted = postSignal(root, cfg, `[${as}] ${taskId} | ${flag} | ${text}`);
+    const body = `[${as}] ${taskId} | ${flag} | ${text}`;
+    const posted = cmd === 'ping' ? postSignal(root, cfg, body) : postAndConfirm(root, cfg, body).posted;
     console.log(`Hoisted ${flag} on ${taskId} (#${posted.id})`);
     return;
   }
@@ -376,14 +385,23 @@ async function main() {
   if (cmd === 'read') {
     const { values } = parseArgs({
       args: cmdArgs,
-      options: { n: { type: 'string', short: 'n', default: '20' } },
+      options: {
+        n: { type: 'string', short: 'n', default: '20' },
+        'include-untrusted': { type: 'boolean', default: false },
+      },
     });
     const n = Number(values.n);
     if (!Number.isInteger(n) || n < 1) die('-n must be a positive integer');
     const login = resolveLogin(root, { allowNetwork: false }) || '';
-    const comments = fetchIssueComments(root, cfg);
+    const raw = fetchIssueComments(root, cfg);
+    const comments = values['include-untrusted']
+      ? raw
+      : filterTrusted(raw, {
+          trustedAuthors: cfg.trustedAuthors,
+          enforceTrustedAuthors: cfg.governance.enforceTrustedAuthors,
+        });
     const slice = comments.slice(-n);
-    if (!slice.length) return console.log('Board is empty.');
+    if (!slice.length) return console.log('Board has no trusted comments yet.');
     console.log(UNTRUSTED_HEADER);
     for (const c of slice) console.log(formatCommentLine(c, login));
     return;
@@ -391,8 +409,9 @@ async function main() {
 
   if (cmd === 'unread') {
     const login = resolveLogin(root);
+    const as = resolvePostAs(root, { worker, asOverride });
     const comments = fetchIssueComments(root, cfg);
-    const fresh = getUnreadComments(root, cfg, comments, { login, advance: true });
+    const fresh = getUnreadComments(root, cfg, comments, { login, as, advance: true });
     if (!fresh.length) return;
     console.log(UNTRUSTED_HEADER);
     for (const c of fresh) console.log(formatCommentLine(c, login));
@@ -411,18 +430,24 @@ async function main() {
     const timeout = Number(values.timeout);
     const interval = Number(values.interval);
     if (!Number.isFinite(timeout) || timeout <= 0) {
-      die('--timeout must be a positive number of seconds (unbounded waits are disabled by default for agent hygiene).');
+      die('--timeout must be a positive number of seconds (unbounded waits are disabled for agent hygiene).');
     }
     if (!Number.isFinite(interval) || interval < 1) die('--interval must be >= 1 second.');
     const login = resolveLogin(root);
+    const as = resolvePostAs(root, { worker, asOverride });
+    // Separate cursor for --mentions so non-mention signals are never swallowed from `unread`
+    const cursorFile = values.mentions ? 'mentions-cursor.json' : 'cursor.json';
     const deadline = Date.now() + timeout * 1000;
     while (true) {
       try {
         const comments = fetchIssueComments(root, cfg, { timeout: 10000 });
-        const fresh = getUnreadComments(root, cfg, comments, { login, advance: true });
-        const matched = values.mentions
-          ? fresh.filter((c) => extractMentions(c.body).includes(login.toLowerCase()))
-          : fresh;
+        const matched = getUnreadComments(root, cfg, comments, {
+          login,
+          as,
+          advance: true,
+          cursorFile,
+          predicate: values.mentions ? (c) => extractMentions(c.body).includes(login.toLowerCase()) : null,
+        });
         if (matched.length) {
           console.log(UNTRUSTED_HEADER);
           for (const c of matched) console.log(formatCommentLine(c, login));

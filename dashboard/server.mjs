@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Zero-dependency HTTP server for the Flagline real-time board dashboard.
-// Usage: node dashboard/server.mjs [--demo] [--host 0.0.0.0] [--port 4170]
+// Defaults to loopback 127.0.0.1 for safety (front with `tailscale serve` for remote access).
+// Usage: node dashboard/server.mjs [--demo] [--host 127.0.0.1] [--port 4170]
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -22,6 +23,13 @@ const MIME = {
   '.svg': 'image/svg+xml',
 };
 
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'",
+};
+
 export function createDashboardServer({ root = findRoot(), demo = false, cacheTtlMs = 15000 } = {}) {
   let cache = { at: 0, payload: null };
 
@@ -40,8 +48,16 @@ export function createDashboardServer({ root = findRoot(), demo = false, cacheTt
       try {
         repo = resolveRepo(root, cfg);
         comments = fetchIssueComments(root, cfg, { timeout: 10000 });
-      } catch (err) {
-        sourceError = err.message;
+      } catch {
+        // Keep last good cached payload marked stale rather than showing an empty board
+        if (cache.payload) {
+          return {
+            ...cache.payload,
+            staleCache: true,
+            sourceError: 'Unable to refresh from GitHub API; showing cached state.',
+          };
+        }
+        sourceError = 'Unable to reach GitHub API (check gh auth status and repository config).';
         comments = [];
       }
     }
@@ -81,6 +97,7 @@ export function createDashboardServer({ root = findRoot(), demo = false, cacheTt
 
     const payload = {
       demo,
+      staleCache: false,
       repo,
       issues: cfg.project.issues,
       project: cfg.project,
@@ -94,40 +111,59 @@ export function createDashboardServer({ root = findRoot(), demo = false, cacheTt
   }
 
   return http.createServer((req, res) => {
-    const reqUrl = new URL(req.url ?? '/', 'http://localhost');
-    const pathname = reqUrl.pathname;
+    try {
+      let pathname;
+      try {
+        // Prefix single slash guard so malformed `GET //` returns 400 instead of crashing
+        const rawUrl = String(req.url ?? '/');
+        if (rawUrl.startsWith('//')) {
+          res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain' });
+          res.end('Bad Request');
+          return;
+        }
+        pathname = new URL(rawUrl, 'http://127.0.0.1').pathname;
+      } catch {
+        res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain' });
+        res.end('Bad Request');
+        return;
+      }
 
-    if (pathname === '/health') {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ ok: true, demo }));
-      return;
-    }
+      if (pathname === '/health') {
+        res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, demo }));
+        return;
+      }
 
-    if (pathname === '/api/state') {
-      const payload = buildPayload();
-      res.writeHead(200, {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'no-store',
-      });
-      res.end(JSON.stringify(payload));
-      return;
-    }
+      if (pathname === '/api/state') {
+        const payload = buildPayload();
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end(JSON.stringify(payload));
+        return;
+      }
 
-    const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
-    const safePath = path.resolve(PUBLIC_DIR, relPath);
-    if (!safePath.startsWith(PUBLIC_DIR + path.sep) && safePath !== path.join(PUBLIC_DIR, 'index.html')) {
-      res.writeHead(403, { 'Content-Type': 'text/plain' });
-      res.end('Forbidden');
-      return;
+      const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+      const safePath = path.resolve(PUBLIC_DIR, relPath);
+      if (!safePath.startsWith(PUBLIC_DIR + path.sep) && safePath !== path.join(PUBLIC_DIR, 'index.html')) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain' });
+        res.end('Forbidden');
+        return;
+      }
+      if (!fs.existsSync(safePath) || fs.statSync(safePath).isDirectory()) {
+        res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain' });
+        res.end('Not found');
+        return;
+      }
+      const ext = path.extname(safePath);
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': MIME[ext] || 'application/octet-stream' });
+      fs.createReadStream(safePath).pipe(res);
+    } catch {
+      res.writeHead(500, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'Internal server error' }));
     }
-    if (!fs.existsSync(safePath) || fs.statSync(safePath).isDirectory()) {
-      res.writeHead(404, { 'Content-Type': 'text/plain' });
-      res.end('Not found');
-      return;
-    }
-    const ext = path.extname(safePath);
-    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
-    fs.createReadStream(safePath).pipe(res);
   });
 }
 
@@ -135,7 +171,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { values } = parseArgs({
     options: {
       demo: { type: 'boolean', default: false },
-      host: { type: 'string', default: '0.0.0.0' },
+      host: { type: 'string', default: '127.0.0.1' },
       port: { type: 'string', default: '4170' },
     },
   });

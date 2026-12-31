@@ -70,9 +70,9 @@ function publishFiles(files) {
   const items = files.map((f) => assertIntelReady(readIntelFile(path.resolve(f))));
   const as = resolvePostAs(root, { worker });
   const repo = resolveRepo(root, cfg);
-  const sha = commitAndPushFiles(root, cfg, items.map((i) => i.path), `intel: ${items.map((i) => i.id).join(', ')}`);
+  const pushRes = commitAndPushFiles(root, cfg, items.map((i) => i.path), `intel: ${items.map((i) => i.id).join(', ')}`);
   for (const it of items) {
-    const url = sha !== 'local' ? blobUrl(repo, sha, root, it.path) : path.relative(root, it.path);
+    const url = pushRes.published && pushRes.sha ? blobUrl(repo, pushRes.sha, root, it.path) : null;
     const posted = postSignal(root, cfg, buildFoundSignal(as, it, url));
     console.log(`Published ${it.id} (#${posted.id})`);
   }
