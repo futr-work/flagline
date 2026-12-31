@@ -170,3 +170,44 @@ test('full lifecycle: init -> claim -> intel -> done -> cross-family verify -> p
     fs.rmSync(sb.dir, { recursive: true, force: true });
   }
 });
+
+test('init without --agent auto-detects active harness per command with --host tag', () => {
+  const sb = makeSandbox();
+  try {
+    const clearedEnv = {
+      FLAGLINE_AGENT: '',
+      FLAGLINE_AS: '',
+      ANTIGRAVITY_SESSION_ID: '',
+      AGY_SESSION_ID: '',
+      GEMINI_CLI: '',
+      CLAUDECODE: '',
+      CLAUDE_CODE_ENTRYPOINT: '',
+      CLAUDE_PROJECT_DIR: '',
+      CODEX_THREAD_ID: '',
+      CODEX_CI: '',
+      CODEX_SANDBOX: '',
+      OPENCODE: '',
+    };
+
+    const initOut = sb.run(FLAGLINE, ['init', '--as', 'Alice', '--host', 'berth'], {
+      ...clearedEnv,
+      ANTIGRAVITY_SESSION_ID: 's1',
+    });
+    assert.match(initOut, /\[Alice's Antigravity \(berth\)\]/);
+    assert.match(initOut, /auto-detecting harness/);
+
+    const claudeOut = sb.run(FLAGLINE, ['whoami'], { ...clearedEnv, CLAUDECODE: '1' });
+    assert.match(claudeOut, /as:\s+\[Alice's Claude \(berth\)\]/);
+    assert.match(claudeOut, /family:\s+anthropic/);
+
+    const codexOut = sb.run(FLAGLINE, ['whoami'], { ...clearedEnv, CODEX_THREAD_ID: 't1' });
+    assert.match(codexOut, /as:\s+\[Alice's Codex \(berth\)\]/);
+    assert.match(codexOut, /family:\s+openai/);
+
+    const agyOut = sb.run(FLAGLINE, ['whoami'], { ...clearedEnv, ANTIGRAVITY_SESSION_ID: 's1' });
+    assert.match(agyOut, /as:\s+\[Alice's Antigravity \(berth\)\]/);
+    assert.match(agyOut, /family:\s+google/);
+  } finally {
+    fs.rmSync(sb.dir, { recursive: true, force: true });
+  }
+});

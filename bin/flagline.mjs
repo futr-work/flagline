@@ -114,7 +114,8 @@ function helpText() {
   return `flagline — hoist one-line coordination signals on a GitHub issue
 
 Setup (once per clone)
-  flagline init --as "Alex" [--agent Claude]  save identity & check gh access
+  flagline init --as "Alex" [--host H] [--agent Claude]
+                                              save identity (omitting --agent auto-detects harness per command)
   flagline whoami                             show login, display label, family, repo, issue
 
 Task lifecycle
@@ -164,18 +165,32 @@ async function main() {
   if (cmd === 'init') {
     const { values } = parseArgs({
       args: cmdArgs,
-      options: { agent: { type: 'string' } },
+      options: {
+        agent: { type: 'string' },
+        host: { type: 'string' },
+      },
       allowPositionals: true,
     });
     const login = resolveLogin(root);
     const repo = resolveRepo(root, cfg);
     const issue = activeIssue(cfg);
-    const agent = sanitizeField(values.agent || detectAgentName());
     const rawAs = sanitizeField(asOverride || login);
-    const as = rawAs.includes("'s ") ? rawAs : `${rawAs}'s ${agent}`;
+    const host = values.host ? sanitizeField(values.host) : null;
+    const isStatic = Boolean(values.agent) || rawAs.includes("'s ");
     const human = rawAs.includes("'s ") ? rawAs.split("'s ")[0] : rawAs;
-    writeLocalJson(root, 'identity.json', { login, human, agent, as, updatedAt: new Date().toISOString() });
-    console.log(`Initialized Flagline for @${login} as [${as}] on ${repo}#${issue} (mode: ${cfg.project.mode}).`);
+    const updatedAt = new Date().toISOString();
+    let displayAs;
+    if (isStatic) {
+      const agent = sanitizeField(values.agent || detectAgentName());
+      const hostSuffix = host && !rawAs.includes(`(${host})`) ? ` (${host})` : '';
+      displayAs = rawAs.includes("'s ") ? rawAs : `${rawAs}'s ${agent}${hostSuffix}`;
+      writeLocalJson(root, 'identity.json', { login, human, agent, host, as: displayAs, updatedAt });
+      console.log(`Initialized Flagline for @${login} as [${displayAs}] on ${repo}#${issue} (mode: ${cfg.project.mode}).`);
+    } else {
+      writeLocalJson(root, 'identity.json', { login, human, host, updatedAt });
+      displayAs = resolvePostAs(root);
+      console.log(`Initialized Flagline for @${login} as [${displayAs}] (auto-detecting harness) on ${repo}#${issue} (mode: ${cfg.project.mode}).`);
+    }
     return;
   }
 
