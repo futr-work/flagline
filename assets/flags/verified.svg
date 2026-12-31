@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 24" width="36" height="24" role="img" aria-label="VERIFIED signal flag">
+  <!-- Emerald/teal signal flag with crisp white diamond and checkmark -->
+  <rect x="0" y="0" width="36" height="24" rx="1.5" fill="#0D9488"/>
+  <polygon points="18,2.5 31,12 18,21.5 5,12" fill="#2DD4BF"/>
+  <polygon points="18,4.5 27.5,12 18,19.5 8.5,12" fill="#F8FAFC"/>
+  <path d="M13.5 12.2 L16.6 15.2 L22.5 9.2" stroke="#0F766E" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <rect x="0.5" y="0.5" width="35" height="23" rx="1.5" fill="none" stroke="#0F172A" stroke-opacity="0.2" stroke-width="1"/>
+</svg>

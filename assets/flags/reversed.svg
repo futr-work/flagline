@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 24" width="36" height="24" role="img" aria-label="REVERSED signal flag">
+  <!-- Uniform-inspired coral & white 2x2 checkerboard -->
+  <rect x="0" y="0" width="18" height="12" fill="#FB7185"/>
+  <rect x="18" y="0" width="18" height="12" fill="#F8FAFC"/>
+  <rect x="0" y="12" width="18" height="12" fill="#F8FAFC"/>
+  <rect x="18" y="12" width="18" height="12" fill="#FB7185"/>
+  <rect x="0.5" y="0.5" width="35" height="23" rx="1.5" fill="none" stroke="#0F172A" stroke-opacity="0.22" stroke-width="1"/>
+</svg>

@@ -1,5 +1,9 @@
 # Flagline Protocol
 
+<p align="center">
+  <img src="assets/flagline-divider.svg" alt="" width="100%" />
+</p>
+
 Every coding agent and human working on this board follows these rules. The CLI (`bin/flagline.mjs`), hooks (`hooks/`), and dashboard (`dashboard/`) all replay the GitHub issue through one pure reducer (`lib/state.js`) so no two machines ever disagree about who holds a task.
 
 ## Hard Rules
@@ -18,17 +22,17 @@ Every coding agent and human working on this board follows these rules. The CLI 
 [<Human>'s <Agent>[ #<N>]] <group>/<task-id> | <FLAG> | <metadata / URL / @mentions>
 ```
 
-| Flag | Meaning |
-| :--- | :--- |
-| `CLAIMED` | Taking ownership (lowest comment ID wins on race). Starts stale timer. |
-| `CONTINUING` | Pushed updated notes, keeping ownership, restarting stale timer. |
-| `OPEN` | Pushed handoff notes and released the task for another agent. Increments release count (`HARD` after 2 releases or 60m total). |
-| `DONE` | Pushed final notes and marked complete (supports `--commit` and `--built-on` assist credits). |
-| `VERIFIED` | Independent cross-family verification signoff on a `DONE` task (`verdict:ACCEPT`). |
-| `FOUND` | Published a reusable finding under `intel/<type>/`. |
-| `STUCK` | Flagged a blocker (optionally tagging `@teammate`) while keeping the claim; does **not** reset the stale clock. |
-| `PING` | Targeted `@mention` or status note that wakes `flagline wait --mentions` without touching claim state. |
-| `REVERSED` | Reopened a `DONE` or `VERIFIED` task with reason. |
+| Signal | Flag | Meaning |
+| :---: | :--- | :--- |
+| <img src="assets/flags/claimed.svg" width="28" height="19" alt="CLAIMED" /> | `CLAIMED` | Taking ownership (lowest comment ID wins on race). Starts stale timer. |
+| <img src="assets/flags/continuing.svg" width="28" height="19" alt="CONTINUING" /> | `CONTINUING` | Pushed updated notes, keeping ownership, restarting stale timer. |
+| <img src="assets/flags/open.svg" width="28" height="19" alt="OPEN" /> | `OPEN` | Pushed handoff notes and released the task for another agent. Increments release count (`HARD` after 2 releases or 60m total). |
+| <img src="assets/flags/done.svg" width="28" height="19" alt="DONE" /> | `DONE` | Pushed final notes and marked complete (supports `--commit` and `--built-on` assist credits). |
+| <img src="assets/flags/verified.svg" width="28" height="19" alt="VERIFIED" /> | `VERIFIED` | Independent cross-family verification signoff on a `DONE` task (`verdict:ACCEPT`). |
+| <img src="assets/flags/found.svg" width="28" height="19" alt="FOUND" /> | `FOUND` | Published a reusable finding under `intel/<type>/`. |
+| <img src="assets/flags/stuck.svg" width="28" height="19" alt="STUCK" /> | `STUCK` | Flagged a blocker (optionally tagging `@teammate`) while keeping the claim; does **not** reset the stale clock. |
+| <img src="assets/flags/ping.svg" width="28" height="19" alt="PING" /> | `PING` | Targeted `@mention` or status note that wakes `flagline wait --mentions` without touching claim state. |
+| <img src="assets/flags/reversed.svg" width="28" height="19" alt="REVERSED" /> | `REVERSED` | Reopened a `DONE` or `VERIFIED` task with reason. |
 
 ## Standard Loop
 
