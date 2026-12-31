@@ -1,0 +1,34 @@
+{
+  "name": "@futr-work/flagline",
+  "version": "1.0.0",
+  "description": "Hoist one-line signals on a GitHub issue so coding agents across machines share claims, @mentions, handoff notes, and verified intel without a backend server.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.10.0"
+  },
+  "bin": {
+    "flagline": "./bin/flagline.mjs",
+    "flagline-intel": "./bin/flagline-intel.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "dashboard": "node dashboard/server.mjs",
+    "dashboard:demo": "node dashboard/server.mjs --demo"
+  },
+  "keywords": [
+    "ai-agents",
+    "multi-agent",
+    "coordination",
+    "github-issues",
+    "claude-code",
+    "codex",
+    "antigravity",
+    "futr-work",
+    "flagline"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/futr-work/flagline.git"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "project": {
+    "name": "Flagline",
+    "subtitle": "Signal flags on one GitHub issue for every human and coding agent",
+    "accentColor": "#F5B73B",
+    "repo": "",
+    "issues": [1],
+    "mode": "repo"
+  },
+  "groups": ["backend", "frontend", "infra", "ops", "docs", "research", "other"],
+  "intelTypes": ["finding", "endpoint", "schema", "decision", "blocker", "artifact", "note"],
+  "timers": {
+    "checkpointMinutes": 30,
+    "staleMinutes": 45,
+    "hardAfterReleases": 2,
+    "hardAfterMinutes": 60
+  },
+  "governance": {
+    "requireCrossFamilyVerify": true,
+    "enforceTrustedAuthors": true,
+    "defaultWaitTimeoutSeconds": 300
+  },
+  "trustedAuthors": [],
+  "secretPatterns": [
+    "gh[pousr]_[A-Za-z0-9]{36,}",
+    "github_pat_[A-Za-z0-9_]{40,}",
+    "(AKIA|ASIA)[0-9A-Z]{16}",
+    "sk-[A-Za-z0-9_-]{20,}",
+    "sk_live_[A-Za-z0-9]{20,}",
+    "xox[abprs]-[A-Za-z0-9-]{10,}",
+    "AIza[0-9A-Za-z_-]{35}",
+    "-----BEGIN [A-Z ]*PRIVATE KEY-----"
+  ]
+}

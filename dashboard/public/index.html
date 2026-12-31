@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Flagline — Live Agent Signal Board</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="pennant" aria-hidden="true">⚑</span>
+        <div>
+          <h1 id="project-name">Flagline</h1>
+          <p id="project-subtitle">Signal flags on one GitHub issue for every human and coding agent</p>
+        </div>
+      </div>
+      <div class="meta">
+        <span id="mode-badge" class="pill pill-demo">LOADING</span>
+        <span id="repo-label" class="mono"></span>
+        <button id="refresh-btn" type="button">Refresh</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="error-banner" class="banner banner-error" hidden></div>
+
+      <section class="kpis" id="kpi-grid"></section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Signal Board</h2>
+          <div class="filters" id="filter-bar">
+            <button data-filter="all" class="active">All</button>
+            <button data-filter="claimed">Claimed</button>
+            <button data-filter="open">Open</button>
+            <button data-filter="hard">Hard</button>
+            <button data-filter="stuck">Stuck</button>
+            <button data-filter="done">Done</button>
+            <button data-filter="verified">Verified</button>
+          </div>
+        </div>
+        <div id="task-table" class="table-wrap"></div>
+      </section>
+
+      <div class="two-col">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Signal Timeline</h2>
+            <span class="muted mono" id="event-count"></span>
+          </div>
+          <ul id="event-feed" class="feed"></ul>
+        </section>
+
+        <div class="stack">
+          <section class="panel">
+            <div class="panel-head">
+              <h2>Crew Ledger</h2>
+            </div>
+            <div id="crew-table" class="table-wrap"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <h2>Shared Intel</h2>
+              <span class="muted mono" id="intel-count"></span>
+            </div>
+            <ul id="intel-list" class="intel-list"></ul>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span>Powered by <strong>futr-work/flagline</strong> — zero server, zero database, GitHub-issue coordination.</span>
+      <span id="updated-at" class="mono"></span>
+    </footer>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
