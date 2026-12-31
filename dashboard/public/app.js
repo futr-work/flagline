@@ -55,7 +55,7 @@ function render(data) {
 
   renderTasks(state.tasks);
   renderEvents(state.events);
-  renderCrew(state.people);
+  renderCrew(state.crew?.length ? state.crew : state.people);
   renderIntel(intel);
 }
 
@@ -88,16 +88,24 @@ function renderTasks(tasks) {
             : t.holderAs || '—';
 
       const href = t.notes ? safeHref(t.notes) : null;
+      let linkLabel = 'notes';
+      if (href) {
+        const prMatch = /\/pull\/(\d+)(?:[/?#]|$)/.exec(href);
+        const issueMatch = /\/issues\/(\d+)(?:[/?#]|$)/.exec(href);
+        if (prMatch) linkLabel = `PR #${prMatch[1]}`;
+        else if (issueMatch) linkLabel = `issue #${issueMatch[1]}`;
+      }
       const notesCell = href
-        ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">notes</a>`
+        ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(linkLabel)}</a>`
         : t.notes
           ? `<span class="mono">${esc(t.notes)}</span>`
           : '<span class="muted">—</span>';
 
+      const summaryLine = t.summary ? `<div class="muted">${esc(t.summary)}</div>` : '';
       const stuckLine = t.stuck ? `<div class="muted">Stuck: ${esc(t.stuck.text)}</div>` : '';
       const branchLine = t.branch ? `<div class="muted mono">${esc(t.branch)}</div>` : '';
       return `<tr>
-        <td><div class="mono">${esc(t.id)}</div>${branchLine}${stuckLine}</td>
+        <td><div class="mono">${esc(t.id)}</div>${summaryLine}${branchLine}${stuckLine}</td>
         <td>${badges.join(' ')}</td>
         <td>${esc(owner)}</td>
         <td class="mono">${t.holder ? `${t.claimMinutes}m` : '—'} / ${t.totalMinutes}m</td>
@@ -115,7 +123,7 @@ function renderTasks(tasks) {
 function renderEvents(events) {
   document.getElementById('event-count').textContent = `${events.length} signals`;
   const list = document.getElementById('event-feed');
-  const recent = [...events].reverse().slice(0, 25);
+  const recent = [...events].reverse().slice(0, 40);
   if (!recent.length) {
     list.innerHTML = '<li class="muted">No signals hoisted yet.</li>';
     return;
@@ -137,23 +145,35 @@ function renderEvents(events) {
     .join('');
 }
 
-function renderCrew(people) {
+function renderCrew(crew) {
   const wrap = document.getElementById('crew-table');
-  if (!people.length) {
+  if (!crew.length) {
     wrap.innerHTML = '<p class="muted">No crew activity yet.</p>';
     return;
   }
-  const rows = people
-    .map(
-      (p) => `<tr>
-      <td><strong>${esc(p.name)}</strong> <span class="muted mono">@${esc(p.login)}</span></td>
-      <td class="mono">${p.done}</td>
-      <td class="mono">${p.verified}</td>
-      <td class="mono">${p.assists}</td>
-      <td class="mono">${p.findings}</td>
-      <td class="mono">${p.holding}</td>
-    </tr>`
-    )
+  const rows = crew
+    .map((c) => {
+      const title = c.agent || c.name || c.login;
+      const familyBadge =
+        c.family && c.family !== 'unknown'
+          ? ` <span class="pill pill-family">${esc(c.family)}</span>`
+          : '';
+      const metaParts = [];
+      if (c.human) metaParts.push(esc(c.human));
+      metaParts.push(`@${esc(c.login)}`);
+      if (c.signals != null) metaParts.push(`${c.signals} sig`);
+      return `<tr>
+      <td>
+        <div><strong>${esc(title)}</strong>${familyBadge}</div>
+        <div class="muted mono">${metaParts.join(' · ')}</div>
+      </td>
+      <td class="mono">${c.done}</td>
+      <td class="mono">${c.verified}</td>
+      <td class="mono">${c.assists}</td>
+      <td class="mono">${c.findings}</td>
+      <td class="mono">${c.holding}</td>
+    </tr>`;
+    })
     .join('');
   wrap.innerHTML = `<table>
     <thead><tr><th>Crew</th><th>Done</th><th>Ver</th><th>Ast</th><th>Int</th><th>Hold</th></tr></thead>

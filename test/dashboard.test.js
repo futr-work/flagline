@@ -25,6 +25,9 @@ test('dashboard server serves /, /health, and /api/state in --demo mode', async 
     assert.equal(api.state.summary.verified, 1);
     assert.equal(api.state.summary.hard, 1);
     assert.equal(api.state.summary.stuck, 1);
+    assert.ok(Array.isArray(api.state.crew));
+    assert.equal(api.state.crew.some((c) => c.as === "Maya's Claude"), true);
+    assert.equal(api.state.crew.some((c) => c.as === "Maya's Claude #2"), true);
     // Stranger comment (#1014) must be ignored by trusted-author filter
     assert.equal(api.state.events.some((e) => e.login === 'random-stranger'), false);
 

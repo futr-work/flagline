@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildState, extractMentions, inferFamily, parseSignal } from '../lib/state.js';
+import { agentLabel, buildState, extractMentions, inferFamily, parseSignal } from '../lib/state.js';
 
 const BASE = Date.parse('2026-12-30T18:00:00Z');
 const at = (mins) => new Date(BASE + mins * 60000).toISOString();
@@ -162,5 +162,56 @@ test('inferFamily & extractMentions helpers', () => {
   assert.equal(inferFamily("HD's Claude #1"), 'anthropic');
   assert.equal(inferFamily("HD's Codex"), 'openai');
   assert.equal(inferFamily("HD's Antigravity"), 'google');
+  assert.equal(agentLabel("HD's Codex (berth)"), 'Codex (berth)');
+  assert.equal(agentLabel("SoloAgent"), 'SoloAgent');
   assert.deepEqual(extractMentions('ping @Alice-1 and @bob_not_handle (@charlie)'), ['alice-1', 'charlie']);
+});
+
+test('crew ledger breaks out agents sharing one GitHub login and rolls back on REVERSED', () => {
+  const state = buildState(
+    [
+      comment(1, 'hdiesel323', 0, "[HD's Antigravity] ops/fleet-bootstrap | PING | hq-hel1-01 online"),
+      comment(2, 'hdiesel323', 1, "[HD's Claude (hd-vm)] ops/fleet-bootstrap | PING | hd-vm online"),
+      comment(3, 'hdiesel323', 2, "[HD's Codex (berth)] berth/runner | CLAIMED | family:openai | branch:feat/berth | Harden berth runner"),
+      comment(4, 'hdiesel323', 3, "[HD's Claude (macmini)] ops/fleet-bootstrap | PING | macmini online"),
+      comment(5, 'hdiesel323', 4, "[HD's Antigravity] hq/sync | OPEN | https://github.com/hdiesel323/agent-workspace/pull/701 | branch:feat/project-code-700 | feat: canonical project_code"),
+      comment(6, 'hdiesel323', 5, "[HD's Claude (hd-vm)] hq/sync | CLAIMED | family:anthropic"),
+      comment(7, 'hdiesel323', 10, "[HD's Claude (hd-vm)] hq/sync | DONE | https://example.com/20261230T1810-hdiesel323.md | family:anthropic | commit:abc1234"),
+      comment(8, 'hdiesel323', 12, "[HD's Codex (berth)] hq/sync | VERIFIED | family:openai | verdict:ACCEPT | commit:abc1234 | done:7"),
+    ],
+    { now: BASE + 15 * 60000 }
+  );
+
+  assert.equal(state.people.length, 1);
+  assert.equal(state.crew.length, 4);
+  const byAgent = new Map(state.crew.map((c) => [c.agent, c]));
+  assert.equal(byAgent.get('Antigravity').family, 'google');
+  assert.equal(byAgent.get('Antigravity').signals, 2);
+  assert.equal(byAgent.get('Codex (berth)').family, 'openai');
+  assert.equal(byAgent.get('Codex (berth)').holding, 1);
+  assert.equal(byAgent.get('Codex (berth)').verified, 1);
+  assert.equal(byAgent.get('Claude (hd-vm)').family, 'anthropic');
+  assert.equal(byAgent.get('Claude (hd-vm)').done, 1);
+  assert.equal(byAgent.get('Claude (macmini)').family, 'anthropic');
+  assert.equal(byAgent.get('Claude (macmini)').signals, 1);
+
+  const berthTask = state.tasks.find((t) => t.id === 'berth/runner');
+  assert.equal(berthTask.summary, 'Harden berth runner');
+  assert.equal(berthTask.branch, 'feat/berth');
+
+  // Reversing hq/sync rolls back both people and crew counters cleanly
+  const reversed = buildState(
+    [
+      comment(5, 'hdiesel323', 4, "[HD's Antigravity] hq/sync | OPEN | https://example.com/20261230T1804-hdiesel323.md | family:google"),
+      comment(6, 'hdiesel323', 5, "[HD's Claude (hd-vm)] hq/sync | CLAIMED | family:anthropic"),
+      comment(7, 'hdiesel323', 10, "[HD's Claude (hd-vm)] hq/sync | DONE | https://example.com/20261230T1810-hdiesel323.md | family:anthropic | commit:abc1234 | built-on:tasks/hq/sync/20261230T1804-hdiesel323.md"),
+      comment(8, 'hdiesel323', 12, "[HD's Codex (berth)] hq/sync | VERIFIED | family:openai | verdict:ACCEPT | commit:abc1234 | done:7"),
+      comment(9, 'hdiesel323', 14, "[HD's Antigravity] hq/sync | REVERSED | regression found"),
+    ],
+    { now: BASE + 15 * 60000 }
+  );
+  const revByAgent = new Map(reversed.crew.map((c) => [c.agent, c]));
+  assert.equal(revByAgent.get('Claude (hd-vm)').done, 0);
+  assert.equal(revByAgent.get('Codex (berth)').verified, 0);
+  assert.equal(revByAgent.get('Antigravity').assists, 0);
 });

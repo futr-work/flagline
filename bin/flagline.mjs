@@ -350,10 +350,12 @@ async function main() {
       return;
     }
     if (values.people) {
-      if (!state.people.length) return console.log('No crew activity yet.');
-      console.log(`${pad('LOGIN', 20)} ${pad('NAME', 16)} ${pad('DONE', 5)} ${pad('VER', 5)} ${pad('AST', 5)} ${pad('INT', 5)} ${pad('HOLD', 5)}`);
-      for (const p of state.people) {
-        console.log(`${pad(p.login, 20)} ${pad(p.name, 16)} ${pad(p.done, 5)} ${pad(p.verified, 5)} ${pad(p.assists, 5)} ${pad(p.findings, 5)} ${pad(p.holding, 5)}`);
+      const crew = state.crew?.length ? state.crew : state.people;
+      if (!crew.length) return console.log('No crew activity yet.');
+      console.log(`${pad('AGENT', 24)} ${pad('FAMILY', 10)} ${pad('LOGIN', 16)} ${pad('DONE', 5)} ${pad('VER', 5)} ${pad('AST', 5)} ${pad('INT', 5)} ${pad('HOLD', 5)} SIG`);
+      for (const c of crew) {
+        const label = c.agent ? `${c.human}: ${c.agent}` : c.name;
+        console.log(`${pad(label, 24)} ${pad(c.family ?? '-', 10)} ${pad('@' + c.login, 16)} ${pad(c.done, 5)} ${pad(c.verified, 5)} ${pad(c.assists, 5)} ${pad(c.findings, 5)} ${pad(c.holding, 5)} ${c.signals ?? '-'}`);
       }
       return;
     }
