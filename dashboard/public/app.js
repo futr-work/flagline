@@ -85,7 +85,11 @@ function renderTasks(tasks) {
           ? `${t.verifiedByAs} (${t.verifiedFamily || 'unknown'})`
           : t.state === 'done'
             ? `${t.doneByAs} (${t.doneFamily || 'unknown'})`
-            : t.holderAs || '—';
+            : t.holderAs
+              ? t.holderFamily && t.holderFamily !== 'unknown'
+                ? `${t.holderAs} (${t.holderFamily})`
+                : t.holderAs
+              : '—';
 
       const href = t.notes ? safeHref(t.notes) : null;
       let linkLabel = 'notes';
@@ -159,7 +163,7 @@ function renderCrew(crew) {
           ? ` <span class="pill pill-family">${esc(c.family)}</span>`
           : '';
       const metaParts = [];
-      if (c.human) metaParts.push(esc(c.human));
+      if (c.human && c.human !== title) metaParts.push(esc(c.human));
       metaParts.push(`@${esc(c.login)}`);
       if (c.signals != null) metaParts.push(`${c.signals} sig`);
       return `<tr>

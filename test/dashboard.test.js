@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { createDashboardServer } from '../dashboard/server.mjs';
 
@@ -43,6 +45,50 @@ test('dashboard server serves /, /health, and /api/state in --demo mode', async 
     // Server remains healthy after malformed request
     const healthAfter = await fetch(`${base}/health`).then((r) => r.json());
     assert.equal(healthAfter.ok, true);
+
+    // Execute client app.js against /api/state to verify DOM rendering without errors
+    const appJs = await fetch(`${base}/app.js`).then((r) => r.text());
+    const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'dashboard/public/index.html'), 'utf8');
+    const ids = [...indexHtml.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+    const els = new Map(ids.map((id) => [id, { id, textContent: '', innerHTML: '', className: '', hidden: false, addEventListener() {} }]));
+    const soloPayload = structuredClone(api);
+    soloPayload.state.crew.push({
+      key: 'bot::soloagent',
+      login: 'bot',
+      human: 'SoloAgent',
+      agent: 'SoloAgent',
+      as: 'SoloAgent',
+      family: 'unknown',
+      done: 0,
+      verified: 0,
+      assists: 0,
+      findings: 0,
+      holding: 0,
+      signals: 1,
+    });
+    const ctx = {
+      document: {
+        getElementById(id) {
+          if (!els.has(id)) throw new Error(`Missing element #${id}`);
+          return els.get(id);
+        },
+        querySelectorAll() {
+          return [];
+        },
+      },
+      fetch: async () => ({ json: async () => soloPayload }),
+      setInterval: () => {},
+      URL,
+      Date,
+      console,
+    };
+    vm.runInNewContext(appJs, ctx);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.match(els.get('crew-table').innerHTML, /Claude #2/);
+    assert.match(els.get('crew-table').innerHTML, /pill-family/);
+    assert.doesNotMatch(els.get('crew-table').innerHTML, /SoloAgent · @bot/);
+    assert.match(els.get('crew-table').innerHTML, /@bot · 1 sig/);
+    assert.match(els.get('task-table').innerHTML, /Maya&#39;s Claude #2 \(anthropic\)/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
